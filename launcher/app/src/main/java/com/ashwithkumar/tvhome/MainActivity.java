@@ -207,6 +207,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private List<RaceWeekend.Race> raceCalendar;
     private View racePanel;
     private TextView raceKicker, raceHeadline, raceSessions;
+    private MusicWidgetController musicWidget;
     /** game_day: each team's next game from an add-on, rotating in the race panel; null when the key is off. */
     private GameDay gameDay;
     private View raceBar;
@@ -254,7 +255,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private final Rect tileRect = new Rect();
     private final Rect revealRect = new Rect();
     // Static so they survive the activity being destroyed while another app is open (low-memory TVs,
-    // or Developer options → "Don't keep activities"); they only reset when the process dies.
+    // or Developer options â†’ "Don't keep activities"); they only reset when the process dies.
     private static int lastFocused = 0;
     /** App of the last focused tile, so focus follows it when the app list changes. */
     private static String lastFocusedKey;
@@ -553,6 +554,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         clockRefresh = new ClockRefresh(clockBlock);
         topBar = findViewById(R.id.topBar);
         topButtons = findViewById(R.id.topButtons);
+        View musicWidgetView = findViewById(R.id.musicWidget);
+        if (musicWidgetView != null) {
+            musicWidget = new MusicWidgetController(this, root, musicWidgetView, density, animations, reducedMotion,
+                    new MusicWidgetController.HostCallbacks() {
+                        @Override public void onFocusTopBar() {
+                            View s = findViewById(R.id.btnSettings);
+                            if (s != null && s.getVisibility() == View.VISIBLE) s.requestFocus();
+                            else firstTopButton().requestFocus();
+                        }
+                        @Override public void onFocusDock() {
+                            focusTile(singleRow ? lastFocused : Math.min(lastFocused % COLUMNS, 1));
+                        }
+                    });
+        }
         greetingColor = greeting.getCurrentTextColor();
         if (!cfg.showGreeting) greeting.setVisibility(View.GONE);
         // Keep the other header layouts as designed: their extra lines change the block's centre.
@@ -566,20 +581,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             findViewById(R.id.clockDivider).setBackgroundColor(Color.WHITE);
         }
         if (getResources().getBoolean(R.bool.rtl_menu_bar)) {
-            // Center Hebrew greetings over the numeric time, independent of a visible AM/PM label. The clock's row
-            // is watched too: date_below_clock can move the whole row right under a wider date.
             View clock = findViewById(R.id.clock);
-            View clockRow = (View) clock.getParent();
-            View.OnLayoutChangeListener centerGreeting = (v, l, t, right, bottom, ol, ot, or, ob) -> {
-                ViewGroup.LayoutParams params = greeting.getLayoutParams();
-                if (params.width != clock.getWidth()) {
-                    params.width = clock.getWidth();
-                    greeting.setLayoutParams(params);
-                }
-                greeting.setTranslationX(clockRow.getLeft() + clock.getLeft());
-            };
-            clock.addOnLayoutChangeListener(centerGreeting);
-            clockRow.addOnLayoutChangeListener(centerGreeting);
+            if (clock.getParent() instanceof LinearLayout) {
+                View clockRow = (View) clock.getParent();
+                View.OnLayoutChangeListener centerGreeting = (v, l, t, right, bottom, ol, ot, or, ob) -> {
+                    ViewGroup.LayoutParams params = greeting.getLayoutParams();
+                    if (params.width != clock.getWidth()) {
+                        params.width = clock.getWidth();
+                        greeting.setLayoutParams(params);
+                    }
+                    greeting.setTranslationX(clockRow.getLeft() + clock.getLeft());
+                };
+                clock.addOnLayoutChangeListener(centerGreeting);
+                clockRow.addOnLayoutChangeListener(centerGreeting);
+            }
         }
         btnWifi = findViewById(R.id.btnWifi);
         shamsiDate = findViewById(R.id.shamsiDate);
@@ -961,7 +976,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             android.graphics.drawable.GradientDrawable topContainerBg = new android.graphics.drawable.GradientDrawable();
             topContainerBg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
             topContainerBg.setColor(0x12FFFFFF);
-            topContainerBg.setStroke(1, 0x28FFFFFF);
             topContainerBg.setCornerRadius(100f * density);
             topButtonsContainer.setBackground(topContainerBg);
         }
@@ -991,7 +1005,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             int leftButton = rtlMenuBar ? R.id.btnSettings : R.id.btnInputs;
             int rightButton = rtlMenuBar ? R.id.btnInputs : R.id.btnSettings;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) return v.getId() == leftButton;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                if (v.getId() == leftButton && musicWidget != null && musicWidget.requestWidgetFocus()) return true;
+                return v.getId() == leftButton;
+            }
             return keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && v.getId() == rightButton;
         };
         btnInputs.setOnKeyListener(pillKeys);
@@ -1207,6 +1224,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (showStats) startStats();
         if (gameDay != null) gameDay.start();
+        if (musicWidget != null) musicWidget.start();
         sky.update();
         wallpaperPlayer.start();
         handler.postDelayed(minuteTick, MINUTE_MS);
@@ -1399,6 +1417,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (cardPrompt != null) cardPrompt.dismiss();
         if (appLibrary != null) appLibrary.close();
         if (openPopup != null) openPopup.dismiss();
+        if (musicWidget != null) musicWidget.stop();
     }
 
     @Override
@@ -1452,6 +1471,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         RemoteKeys.release(this);
         cancelHoldOk();
         if (gameDay != null) gameDay.shutdown();
+        if (musicWidget != null) musicWidget.shutdown();
         unregisterReceiver(packageReceiver);
         if (openOnStartOnWake) unregisterReceiver(wakeReceiver);
         wallpaperPlayer.close();
@@ -1854,6 +1874,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     public void onLibraryRequested() {
         if (appLibrary != null) appLibrary.close();
         if (openPopup != null) openPopup.dismiss();
+        if (musicWidget != null) musicWidget.stop();
         libraryFocusPending = false;
         libraryFromTopBar = false;
         libraryFromVpnPill = false;
@@ -1893,6 +1914,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (topBar != null) {
             topBar.animate().alpha(0f).translationY(-topBarH).setDuration(220).start();
         }
+        if (clockBlock != null) {
+            clockBlock.animate().alpha(0f).translationY(-174f * density).setDuration(220).start();
+        }
+        if (musicWidget != null) musicWidget.setInGrid(true);
         if (topButtons instanceof ViewGroup) {
             ((ViewGroup) topButtons).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         }
@@ -1936,6 +1961,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (topBar != null) {
             topBar.animate().alpha(1f).translationY(0f).setDuration(220).start();
         }
+        if (clockBlock != null) {
+            clockBlock.animate().alpha(1f).translationY(0f).setDuration(220).start();
+        }
+        if (musicWidget != null) musicWidget.setInGrid(false);
         if (topButtons instanceof ViewGroup) {
             ((ViewGroup) topButtons).setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         }
@@ -2319,7 +2348,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /**
      * The glow used to be a full-screen radial GradientDrawable. On Android 10 that drawable is
-     * drawn on the CPU, so fading it for half a second redrew 1920×1080 every frame and the
+     * drawn on the CPU, so fading it for half a second redrew 1920Ã—1080 every frame and the
      * highlight looked like it was running at a few frames per second. A small bitmap stretched
      * over the screen is one texture. It is painted once in white and tinted with the app's colour,
      * so changing apps neither repaints it on the CPU (about 11 ms) nor uploads it again.
@@ -2498,9 +2527,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!showStats) stats.setVisibility(View.GONE);
     }
 
-    /** One quiet line, e.g. "CPU 8%  ·  Memory 430 MB free  ·  Storage 3.1 GB free". Runs off the main thread. */
+    /** One quiet line, e.g. "CPU 8%  Â·  Memory 430 MB free  Â·  Storage 3.1 GB free". Runs off the main thread. */
     private static void appendStat(StringBuilder line, String part) {
-        if (line.length() > 0) line.append("  ·  ");
+        if (line.length() > 0) line.append("  Â·  ");
         line.append(part);
     }
 
@@ -2704,6 +2733,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     grid.playSoundEffect(SoundEffectConstants.NAVIGATION_UP);
                     return true;
                 }
+                if (position <= 1 && musicWidget != null && musicWidget.requestControlsFocus()) {
+                    grid.playSoundEffect(SoundEffectConstants.NAVIGATION_UP);
+                    return true;
+                }
                 View targetBtn;
                 if (position == 0) {
                     targetBtn = (btnInputs != null && btnInputs.getVisibility() == View.VISIBLE) ? btnInputs : btnWifi;
@@ -2751,6 +2784,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * the clock's row, and the line between them goes. In Hebrew (rtl_menu_bar) the date and the clock's row sit right.
      */
     private void moveDateBelowClock() {
+        if (!(findViewById(R.id.clock).getParent() instanceof LinearLayout)) return;
         View column = (View) findViewById(R.id.date).getParent();
         View clockRow = (View) findViewById(R.id.clock).getParent();
         LinearLayout clockColumn = (LinearLayout) clockRow.getParent();
@@ -2767,7 +2801,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         clockColumn.addView(column, clockColumn.indexOfChild(clockRow) + 1, lp);
         // The column now wraps its texts, so they must wrap too: a match_parent TextView does not ask for a new
-        // layout when its text gets longer, and the column kept the width of the day before ("TUESDAY 27 OCTOB…").
+        // layout when its text gets longer, and the column kept the width of the day before ("TUESDAY 27 OCTOBâ€¦").
         ViewGroup texts = (ViewGroup) column;
         for (int i = 0; i < texts.getChildCount(); i++) {
             View text = texts.getChildAt(i);
@@ -2781,6 +2815,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** Centre the one-row header when the greeting and extra date lines are absent (#2265). */
     private void centerCompactHeader() {
+        if (!(findViewById(R.id.clock).getParent() instanceof LinearLayout)) return;
         LinearLayout clockRow = (LinearLayout) findViewById(R.id.clock).getParent();
         clockRow.setGravity(Gravity.CENTER_VERTICAL);
         clockRow.setBaselineAligned(false);
@@ -2801,6 +2836,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** With the date below, keep the icons beside the clock rather than beside the last date line. */
     private void alignDateBelowIconsWithClock() {
+        if (!(findViewById(R.id.clock).getParent() instanceof LinearLayout)) return;
         View clock = findViewById(R.id.clock);
         View clockRow = (View) clock.getParent();
         LinearLayout buttons = findViewById(R.id.topButtons);
@@ -2988,8 +3024,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // Locale-specific day parts (app language on Android 13+).
         // Indonesian: Pagi 00-10, Siang 10-15, Sore 15-18, Malam 18-24.
         // Spain (es-ES) and Catalan: "Buenas tardes" into the evening; "Buenas noches" from 21.
-        // Latin American Spanish (es-MX, es-AR, …) keeps the default hours: evening strings are also
-        // «Buenas noches», and there «Buenas noches» from ~17 matches local use better than Spain's 21.
+        // Latin American Spanish (es-MX, es-AR, â€¦) keeps the default hours: evening strings are also
+        // Â«Buenas nochesÂ», and there Â«Buenas nochesÂ» from ~17 matches local use better than Spain's 21.
         Locale locale = getResources().getConfiguration().getLocales().get(0);
         String lang = locale.getLanguage();
         String country = locale.getCountry();
@@ -3249,9 +3285,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             float room = btnWifi.getMaxWidth() - btnWifi.getPaddingStart() - btnWifi.getPaddingEnd() - iconRoom
                     - span.getSize(paint, badge, 0, badge.length(), null) - paint.measureText(" ") - 2 * density;
             String name = TextUtils.ellipsize(text, paint, Math.max(0, room), TextUtils.TruncateAt.END).toString();
-            // A long badge ("VPN отключён") can leave room for a stub like "MT…", which says nothing and, after
+            // A long badge ("VPN Ð¾Ñ‚ÐºÐ»ÑŽÑ‡Ñ‘Ð½") can leave room for a stub like "MTâ€¦", which says nothing and, after
             // rounding, can push the badge itself out of the pill. Show the badge alone then. On Ethernet the
-            // icon already names the link, and "Ethernet" cut to "Ethe…" or not depended on the font size (#961),
+            // icon already names the link, and "Ethernet" cut to "Etheâ€¦" or not depended on the font size (#961),
             // so Ethernet always shows the icon and the badge alone.
             // The space stays even then: a line holding only the span gets no font metrics and collapses.
             boolean stub = name.length() < text.length() && name.length() < 5;
@@ -3761,7 +3797,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (!hdmi) sawNonHdmi = true;
                 List<TvInputInfo> devices = cecDevices.get(info.getId());
                 if (devices != null) {
-                    // "Apple TV · HDMI 1": the device's own name (or the one given to it or to its port in
+                    // "Apple TV Â· HDMI 1": the device's own name (or the one given to it or to its port in
                     // Settings > Inputs), then the port. Opening the device's input also makes it the CEC
                     // active source, which wakes it.
                     for (TvInputInfo device : devices) {

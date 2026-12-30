@@ -31,6 +31,9 @@ Selecting **Inputs** opens an animated glass dropdown aligned cleanly above the 
 ## Features
 
 - **Apple TV-Style Dock & App Grid**: Frosted glass translucent dock band (`dock_glass`, `dock_border`, `dock_opacity`) supporting `4`, `5`, `6`, or `7` configurable columns and smooth focus scaling (`glass_style=none`).
+- **Top-Left Clock & Date Widget**: Background-free top-left Clock & Date widget (`leftBlock`) rendered directly over the wallpaper with subtle oversized AM/PM typography.
+- **Live Music & Cast Widget (`addons/music-widget`)**: Translucent album-tinted Now Playing widget positioned under the clock for Amazon Music, Spotify, YouTube Music, Apple Music, Google Cast, and AirPlay, with D-pad transport controls (`Prev`, `Play/Pause`, `Next`, `Close`).
+- **Google Chrome + Remote Mouse Cursor (`addons/tv-cursor`)**: Includes a crisp Chrome banner (`banner_chrome`), pre-seeds `com.android.chrome` in `library_apps`, auto-downloads the Google Chrome APK from the GitHub Release during setup, and installs a vsync-interpolated D-pad mouse cursor (`CursorService`) inside Chrome.
 - **Top Control Bar**: Rounded frosted pill bar containing **Inputs** (HDMI / AV / Live TV popup switcher), **Wi-Fi** (opens TV network settings), and **Settings**.
 - **Built-in Screensaver (`ClockActivity`)**: Starts automatically after inactivity (3 minutes default) or when pressing **Back** on the Home screen, displaying your personal screensaver image with a top-right clock & date.
 - **Included Wallpaper**: Ships [`wallpaper.png`](wallpaper.png) and automatically pushes it onto the TV during installation.
@@ -69,7 +72,7 @@ Open the folder in your AI coding agent and say:
    - Which **exact `N` apps** you want in the dock and their order.
    - A local **photo for your screensaver** (never committed or pushed to GitHub).
    - Whether you want optional safe debloating (`pm disable-user` only, never `pm uninstall`).
-4. **Builds & installs** the launcher via [`launcher/build-and-install.sh`](launcher/build-and-install.sh) or [`launcher/build-and-install.ps1`](launcher/build-and-install.ps1), pushes [`wallpaper.png`](wallpaper.png) and your screensaver image, verifies with live TV screenshots, and reminds you to turn off ADB debugging when done.
+4. **Builds & installs** the launcher via [`launcher/build-and-install.sh`](launcher/build-and-install.sh) or [`launcher/build-and-install.ps1`](launcher/build-and-install.ps1), pushes [`wallpaper.png`](wallpaper.png) and your screensaver image, installs the `tv-cursor` and `music-widget` add-ons, downloads/installs Google Chrome from the GitHub Release (if missing), verifies with live TV screenshots, and reminds you to turn off ADB debugging when done.
 
 ---
 
@@ -123,6 +126,7 @@ Apple-TV/
 ├── LICENSE                   # MIT License
 ├── wallpaper.png             # Default home screen wallpaper
 ├── assets/                   # README showcase screenshots
+├── addons/                   # Companion add-ons (tv-cursor, music-widget)
 ├── launcher/                 # Android TV launcher Gradle project (Java)
 │   ├── build-and-install.sh
 │   └── build-and-install.ps1

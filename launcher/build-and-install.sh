@@ -280,4 +280,56 @@ done
 if [ "$PUSHED_MEDIA" = 1 ]; then
   "$PY" -I ../tools/tv.py 's=$(settings get secure enabled_accessibility_services); a=$(settings get secure accessibility_enabled); am force-stop com.ashwithkumar.tvhome; case "$s" in *com.ashwithkumar.tvhome*) settings put secure enabled_accessibility_services ""; settings put secure enabled_accessibility_services "$s"; settings put secure accessibility_enabled "$a" ;; esac; am start -n com.ashwithkumar.tvhome/.MainActivity' >/dev/null 2>&1 || true
 fi
+
+REPO_ROOT="$(cd .. && pwd)"
+
+if [ "${SKIP_ADDONS:-0}" != 1 ]; then
+  if [ -f "$REPO_ROOT/addons/tv-cursor/gradlew" ]; then
+    echo "Building and installing TV Cursor addon..."
+    [ -f "$REPO_ROOT/addons/tv-cursor/local.properties" ] || echo "sdk.dir=$(printf '%s' "$ANDROID_HOME" | tr '\\' '/')" > "$REPO_ROOT/addons/tv-cursor/local.properties"
+    (cd "$REPO_ROOT/addons/tv-cursor" && sh ./gradlew assembleRelease -q --console=plain)
+    "$PY" -I ../tools/b64push.py "$REPO_ROOT/addons/tv-cursor/app/build/outputs/apk/release/app-release.apk" /data/local/tmp/tvcursor.apk
+    OUT=$("$PY" -I ../tools/tv.py 'pm install -r /data/local/tmp/tvcursor.apk; rm -f /data/local/tmp/tvcursor.apk')
+    echo "$OUT"
+    case "$OUT" in
+      *Success*)
+        "$PY" -I ../tools/tv.py 'cmd appops set com.ashwithkumar.tvcursor AUTO_START allow 2>/dev/null; cmd appops set com.ashwithkumar.tvcursor APP_AUTO_START allow 2>/dev/null; appops write-settings 2>/dev/null; s=$(settings get secure enabled_accessibility_services); svc="com.ashwithkumar.tvcursor/com.ashwithkumar.tvcursor.CursorService"; case "$s" in *"$svc"*) ;; null|"") settings put secure enabled_accessibility_services "$svc" ;; *) settings put secure enabled_accessibility_services "$s:$svc" ;; esac; settings put secure accessibility_enabled 1; echo cursor enabled'
+        ;;
+    esac
+  fi
+
+  if [ -f "$REPO_ROOT/addons/music-widget/gradlew" ]; then
+    echo "Building and installing Music Widget bridge addon..."
+    [ -f "$REPO_ROOT/addons/music-widget/local.properties" ] || echo "sdk.dir=$(printf '%s' "$ANDROID_HOME" | tr '\\' '/')" > "$REPO_ROOT/addons/music-widget/local.properties"
+    (cd "$REPO_ROOT/addons/music-widget" && sh ./gradlew assembleRelease -q --console=plain)
+    "$PY" -I ../tools/b64push.py "$REPO_ROOT/addons/music-widget/app/build/outputs/apk/release/app-release.apk" /data/local/tmp/musicwidget.apk
+    OUT=$("$PY" -I ../tools/tv.py 'pm install -r /data/local/tmp/musicwidget.apk; rm -f /data/local/tmp/musicwidget.apk')
+    echo "$OUT"
+    case "$OUT" in
+      *Success*)
+        "$PY" -I ../tools/tv.py 'cmd notification allow_listener com.ashwithkumar.musicwidget/com.ashwithkumar.musicwidget.MusicListenerService 2>/dev/null; l=$(settings get secure enabled_notification_listeners); c="com.ashwithkumar.musicwidget/com.ashwithkumar.musicwidget.MusicListenerService"; case "$l" in *"$c"*) ;; null|"") settings put secure enabled_notification_listeners "$c" ;; *) settings put secure enabled_notification_listeners "$l:$c" ;; esac; echo music-widget listener enabled'
+        ;;
+    esac
+  fi
+fi
+
+if [ "${SKIP_CHROME:-0}" != 1 ]; then
+  CHROME_PATH=$("$PY" -I ../tools/tv.py 'pm path com.android.chrome 2>/dev/null' || true)
+  if [ "${FORCE_CHROME:-0}" = 1 ] || ! printf '%s' "$CHROME_PATH" | grep -q 'package:'; then
+    mkdir -p "$REPO_ROOT/work"
+    CHROME_APK="$REPO_ROOT/work/google-chrome-159-0-8154-112.apk"
+    CHROME_URL="https://github.com/Ashwithkumar-1827/Apple-TV/releases/download/chrome-apk/google-chrome-159-0-8154-112.apk"
+    if [ ! -s "$CHROME_APK" ]; then
+      echo "Downloading Google Chrome APK from $CHROME_URL ..."
+      curl -fL "$CHROME_URL" -o "$CHROME_APK"
+    fi
+    if [ -s "$CHROME_APK" ]; then
+      echo "Pushing and installing Google Chrome APK..."
+      "$PY" -I ../tools/tv.py --push "$CHROME_APK" /data/local/tmp/chrome.apk
+      "$PY" -I ../tools/tv.py 'pm install -r /data/local/tmp/chrome.apk; rm -f /data/local/tmp/chrome.apk'
+    fi
+  else
+    echo "Google Chrome (com.android.chrome) already installed; skipping download."
+  fi
+fi
 echo "Installed. Press Home on the remote to see it."

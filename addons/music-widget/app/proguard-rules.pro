@@ -1,0 +1,3 @@
+-keep public class * extends android.service.notification.NotificationListenerService
+-keep public class * extends android.content.ContentProvider
+-keep public class * extends android.content.BroadcastReceiver

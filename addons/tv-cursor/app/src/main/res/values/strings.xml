@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TV Cursor</string>
+    <string name="service_label">TV Mouse Cursor</string>
+    <string name="service_description">Provides an on-screen remote mouse cursor inside Chrome so you can move with the D-pad and click web links.</string>
+</resources>

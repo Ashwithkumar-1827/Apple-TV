@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# Reuse the repository wrapper; this add-on remains its own Gradle project.
+DIR="$(cd "$(dirname "$0")" && pwd)"
+exec "$DIR/../../launcher/gradlew" -p "$DIR" "$@"

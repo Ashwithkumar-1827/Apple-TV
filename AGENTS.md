@@ -106,6 +106,8 @@ What `build-and-install` handles automatically:
 - Pushes and installs the APK safely with automatic stock Home verification and rollback guard.
 - Disables the stock launcher only **after** `com.ashwithkumar.tvhome/.MainActivity` starts and is confirmed as Home.
 - Pushes `wallpaper.png` from the repo root and the user's `screensaver.png` / `screensaver.jpg` (if provided) through `ThemeProvider` (`content://com.ashwithkumar.tvhome.theme/...`) and restarts Home cleanly so the media loads immediately.
+- Builds, installs, and enables the companion **TV Cursor** (`addons/tv-cursor`) and **Music & Cast Widget** (`addons/music-widget`) add-ons (pass `-SkipAddons` / `SKIP_ADDONS=1` to skip).
+- Downloads and installs **Google Chrome** (`google-chrome-159-0-8154-112.apk` from the repo's GitHub Release into `work/`) if `com.android.chrome` is not yet on the TV (pass `-SkipChrome` / `SKIP_CHROME=1` to skip, or `-ForceChrome` / `FORCE_CHROME=1` to reinstall).
 
 If the user has a **CVTE board** (`com.cvte.*` packages): pass `STOCK_LAUNCHER=none` / `-StockLauncher none`, set Home via `cmd package set-home-activity`, reboot once, and verify Home and ADB return before doing anything else.
 
@@ -124,7 +126,8 @@ If the user has a **CVTE board** (`com.cvte.*` packages): pass `STOCK_LAUNCHER=n
    ```
    Confirm in the screenshot:
    - The wallpaper (`wallpaper.png`) renders crisply.
-   - Exact `N` dock columns and user-selected apps appear in order inside the thin-bordered frosted dock band.
+   - The top-left background-free Clock & Date widget renders cleanly over the wallpaper (and the Music & Cast widget appears below it when media is playing).
+   - Exact `N` dock columns and user-selected apps appear in order inside the thin-bordered frosted dock band, and Chrome (`com.android.chrome`) displays its custom banner when installed.
    - Top-right container shows Inputs, Wi-Fi, and Settings icons cleanly.
    - Pressing **Inputs** opens the HDMI/input popup aligned cleanly above the dock.
    - Pressing **Back** on Home launches the screensaver (`ClockActivity`) with the user's screensaver image and top-right clock & date.

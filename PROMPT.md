@@ -14,4 +14,4 @@ Read `AGENTS.md` and run the complete setup workflow on my Android TV / Google T
    - What photo I want to use for my TV screensaver (kept locally only — never committed to git).
    - Whether I want any bloatware disabled safely (`pm disable-user` only, never `pm uninstall`).
 4. Update `launcher/app/src/main/res/values/config.xml` with my exact columns and dock apps while keeping the launcher styling and `wallpaper.png` as-is.
-5. Build, install, verify Home handover (`launcher/build-and-install.sh` or `.ps1`), push `wallpaper.png` and my screensaver image, verify live on TV via screenshots (`tools/tv.py --screenshot`), and walk me through closing ADB when done.
+5. Build, install, verify Home handover (`launcher/build-and-install.sh` or `.ps1` — which also builds/installs the `tv-cursor` and `music-widget` add-ons and downloads/installs Google Chrome from the GitHub Release), push `wallpaper.png` and my screensaver image, verify live on TV via screenshots (`tools/tv.py --screenshot`), and walk me through closing ADB when done.

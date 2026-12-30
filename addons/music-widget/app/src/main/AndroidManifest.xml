@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+
+    <queries>
+        <package android:name="com.amazon.music.tv" />
+        <package android:name="com.google.android.apps.mediashell" />
+        <package android:name="com.google.android.youtube.tvmusic" />
+        <package android:name="com.google.android.youtube.tv" />
+        <package android:name="com.spotify.tv.android" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.apple.android.music" />
+        <package android:name="com.sony.dtv.airplayapp" />
+        <package android:name="com.sony.dtv.osat.music" />
+        <package android:name="com.ashwithkumar.tvhome" />
+        <package android:name="com.gathin.tvhome" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="Music &amp; Cast Widget Bridge">
+
+        <service
+            android:name=".MusicListenerService"
+            android:exported="true"
+            android:label="Music &amp; Cast Widget"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <provider
+            android:name=".MusicStateProvider"
+            android:authorities="com.ashwithkumar.musicwidget.state"
+            android:exported="true" />
+
+        <receiver
+            android:name=".ControlReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.ashwithkumar.musicwidget.ACTION_CONTROL" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

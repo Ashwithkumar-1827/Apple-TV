@@ -8,12 +8,18 @@
 #                             input_key_keycodes and app_keys; re-pass on every install
 #        [-HomeKeyService]    remotes whose Home button sends KEYCODE_ALL_APPS (Xiaomi sticks)
 #        [-RestoreKeyServices] grants WRITE_SECURE_SETTINGS for restore_key_services (helpers back after a force stop); revoked without it
+#        [-SkipAddons]         skip building/installing addons (tv-cursor and music-widget)
+#        [-SkipChrome]         skip downloading/installing Google Chrome APK
+#        [-ForceChrome]        re-install Google Chrome APK even if com.android.chrome is already installed
 param(
     [string]$TvHost = $env:TV_HOST,
     [string]$StockLauncher = '',
     [switch]$InputKeyService,
     [switch]$HomeKeyService,
-    [switch]$RestoreKeyServices
+    [switch]$RestoreKeyServices,
+    [switch]$SkipAddons,
+    [switch]$SkipChrome,
+    [switch]$ForceChrome
 )
 $ErrorActionPreference = 'Stop'
 # Pipe plain UTF-8 to native commands; the default here prepends a BOM that corrupts the first command.
@@ -200,5 +206,91 @@ foreach ($mediaName in @('wallpaper.png', 'wallpaper.jpg', 'screensaver.png', 's
 if ($pushedMedia) {
     's=$(settings get secure enabled_accessibility_services); a=$(settings get secure accessibility_enabled); am force-stop com.ashwithkumar.tvhome; case "$s" in *com.ashwithkumar.tvhome*) settings put secure enabled_accessibility_services ""; settings put secure enabled_accessibility_services "$s"; settings put secure accessibility_enabled "$a" ;; esac; am start -n com.ashwithkumar.tvhome/.MainActivity' |
         & $py -I ..\tools\tv.py --batch | Out-Null
+}
+
+$repoRoot = Split-Path $PSScriptRoot -Parent
+
+function Enable-AccessibilityAddon([string]$Pkg, [string]$Cls) {
+    $svc = "$Pkg/$Cls"
+    ('cmd appops set ' + $Pkg + ' AUTO_START allow 2>/dev/null; cmd appops set ' + $Pkg + ' APP_AUTO_START allow 2>/dev/null; appops write-settings 2>/dev/null; s=$(settings get secure enabled_accessibility_services); case "$s" in *' + $svc + '*) ;; null|"") settings put secure enabled_accessibility_services ' + $svc + ' ;; *) settings put secure enabled_accessibility_services "$s:' + $svc + '" ;; esac; settings put secure accessibility_enabled 1; echo ' + $svc + ' enabled') |
+        & $py -I ..\tools\tv.py --batch
+}
+
+if (-not $SkipAddons -and $env:SKIP_ADDONS -ne '1') {
+    if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
+        $jbr = Get-ChildItem 'C:\Program Files\Android', (Join-Path $env:USERPROFILE '.jdks') -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { if (Test-Path (Join-Path $_.FullName 'jbr\bin\java.exe')) { Join-Path $_.FullName 'jbr' } else { $_.FullName } } |
+            Where-Object { Test-Path "$_\bin\java.exe" } | Select-Object -First 1
+        if ($jbr) { $env:JAVA_HOME = $jbr }
+    }
+    $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\Android\Sdk" }
+    $cursorDir = Join-Path $repoRoot 'addons\tv-cursor'
+    if (Test-Path (Join-Path $cursorDir 'gradlew.bat')) {
+        Write-Host 'Building and installing TV Cursor addon...'
+        if (-not (Test-Path (Join-Path $cursorDir 'local.properties'))) {
+            "sdk.dir=$($sdk -replace '\\', '\\')" | Out-File -Encoding ascii (Join-Path $cursorDir 'local.properties')
+        }
+        Push-Location $cursorDir
+        try {
+            .\gradlew.bat assembleRelease -q --console=plain
+            if ($LASTEXITCODE -ne 0) { throw 'tv-cursor Gradle build failed' }
+        } finally { Pop-Location }
+        $cursorApk = Join-Path $cursorDir 'app\build\outputs\apk\release\app-release.apk'
+        & $py -I ..\tools\b64push.py $cursorApk /data/local/tmp/tvcursor.apk
+        if ($LASTEXITCODE -eq 0) {
+            $out = & $py -I ..\tools\tv.py 'pm install -r /data/local/tmp/tvcursor.apk; rm -f /data/local/tmp/tvcursor.apk'
+            Write-Host $out
+            if ("$out" -match 'Success') {
+                Enable-AccessibilityAddon 'com.ashwithkumar.tvcursor' 'com.ashwithkumar.tvcursor.CursorService'
+            }
+        }
+    }
+
+    $musicDir = Join-Path $repoRoot 'addons\music-widget'
+    if (Test-Path (Join-Path $musicDir 'gradlew.bat')) {
+        Write-Host 'Building and installing Music Widget bridge addon...'
+        if (-not (Test-Path (Join-Path $musicDir 'local.properties'))) {
+            "sdk.dir=$($sdk -replace '\\', '\\')" | Out-File -Encoding ascii (Join-Path $musicDir 'local.properties')
+        }
+        Push-Location $musicDir
+        try {
+            .\gradlew.bat assembleRelease -q --console=plain
+            if ($LASTEXITCODE -ne 0) { throw 'music-widget Gradle build failed' }
+        } finally { Pop-Location }
+        $musicApk = Join-Path $musicDir 'app\build\outputs\apk\release\app-release.apk'
+        & $py -I ..\tools\b64push.py $musicApk /data/local/tmp/musicwidget.apk
+        if ($LASTEXITCODE -eq 0) {
+            $out = & $py -I ..\tools\tv.py 'pm install -r /data/local/tmp/musicwidget.apk; rm -f /data/local/tmp/musicwidget.apk'
+            Write-Host $out
+            if ("$out" -match 'Success') {
+                'cmd notification allow_listener com.ashwithkumar.musicwidget/com.ashwithkumar.musicwidget.MusicListenerService 2>/dev/null; l=$(settings get secure enabled_notification_listeners); c="com.ashwithkumar.musicwidget/com.ashwithkumar.musicwidget.MusicListenerService"; case "$l" in *"$c"*) ;; null|"") settings put secure enabled_notification_listeners "$c" ;; *) settings put secure enabled_notification_listeners "$l:$c" ;; esac; echo music-widget listener enabled' |
+                    & $py -I ..\tools\tv.py --batch
+            }
+        }
+    }
+}
+
+if (-not $SkipChrome -and $env:SKIP_CHROME -ne '1') {
+    $chromeInstalled = (& $py -I ..\tools\tv.py 'pm path com.android.chrome 2>/dev/null') -join "`n"
+    if ($ForceChrome -or $env:FORCE_CHROME -eq '1' -or "$chromeInstalled" -notmatch 'package:') {
+        $workDir = Join-Path $repoRoot 'work'
+        if (-not (Test-Path $workDir)) { New-Item -ItemType Directory -Force -Path $workDir | Out-Null }
+        $chromeApk = Join-Path $workDir 'google-chrome-159-0-8154-112.apk'
+        if (-not (Test-Path $chromeApk) -or (Get-Item $chromeApk).Length -lt 50000000) {
+            $chromeUrl = 'https://github.com/Ashwithkumar-1827/Apple-TV/releases/download/chrome-apk/google-chrome-159-0-8154-112.apk'
+            Write-Host "Downloading Google Chrome APK from $chromeUrl ..."
+            Invoke-WebRequest -Uri $chromeUrl -OutFile $chromeApk -UseBasicParsing
+        }
+        if (Test-Path $chromeApk) {
+            Write-Host 'Pushing and installing Google Chrome APK...'
+            & $py -I ..\tools\tv.py --push $chromeApk /data/local/tmp/chrome.apk
+            if ($LASTEXITCODE -eq 0) {
+                $out = & $py -I ..\tools\tv.py 'pm install -r /data/local/tmp/chrome.apk; rm -f /data/local/tmp/chrome.apk'
+                Write-Host $out
+            }
+        }
+    } else {
+        Write-Host 'Google Chrome (com.android.chrome) already installed; skipping download.'
+    }
 }
 Write-Host 'Installed. Press Home on the remote to see it.'
